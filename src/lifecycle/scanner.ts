@@ -74,7 +74,7 @@ function toPosixRelPath(root: string, absPath: string): string {
  * - `*.db-wal`, `*.db-shm` — live SQLite sidecars; the db is snapshot()'d
  *   instead, and scan reports only the `.db` itself.
  */
-function isExcluded(relPath: string): boolean {
+export function isExcluded(relPath: string): boolean {
   if (relPath === "auth.json") return true;
   const top = relPath.split("/")[0];
   if (top === "log" || top === "repos") return true;
@@ -206,6 +206,7 @@ export const lifecycle: TranscriptSource = {
   roots,
   scan,
   classify,
+  isExcluded,
   // `database` files (opencode.db) must be snapshot()'d before read — the live
   // file has `-wal`/`-shm` and would torn-read (plan §4.2, §6).
   snapshot,
