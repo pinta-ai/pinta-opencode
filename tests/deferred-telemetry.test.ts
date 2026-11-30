@@ -41,7 +41,7 @@ describe("deadline-safe memory retention", () => {
     expect(collected[1].resourceSpans[0].scopeSpans[0].spans[0].name).toBe("opencode.event.session.idle");
   });
 
-  it.each(["before", "after"] as const)("%s denial never starts collector IO; idle drains original masked evidence", async phase => {
+  it.each(["before", "after"] as const)("%s denial never starts collector IO; idle drains the original text with mask hints", async phase => {
     vi.stubEnv("OPENCODE_CONFIG_DIR", `${process.cwd()}/.output-test-no-config`);
     vi.stubEnv("PINTA_OPENCODE_GUARD_DISABLED", "0");
     const collected: OtlpPayload[] = [];
@@ -66,31 +66,20 @@ describe("deadline-safe memory retention", () => {
     expect(collected).toEqual([]);
     expect(fetchMock).toHaveBeenCalledOnce();
     const judgedSpan = judged!.resourceSpans[0].scopeSpans[0].spans[0];
-    expect(JSON.stringify(judged)).not.toContain("fixturepw");
-    expect(JSON.stringify(judged)).toContain("[REDACTED:cli_password_short]");
+    // Core no longer masks: the judged span carries the original text and the
+    // manager masks it. A deferred DENY span keeps its text when it is drained.
+    expect(JSON.stringify(judged)).toContain("fixturepw");
     await hooks.event({ event: { type: "session.idle", properties: { sessionID: "s" } } });
     const stored = collected.flatMap(p => p.resourceSpans.flatMap(r => r.scopeSpans.flatMap(s => s.spans)))
       .find(s => s.spanId === judgedSpan.spanId)!;
     expect(stored.traceId).toBe(judgedSpan.traceId);
-    expect(stored.attributes).toEqual(expect.arrayContaining(
-      judgedSpan.attributes.filter(attribute => attribute.key !== "pinta.facts"),
-    ));
-    const judgedAttrs = Object.fromEntries(judgedSpan.attributes.map(a => [a.key, Object.values(a.value)[0]]));
+    expect(stored.attributes).toEqual(expect.arrayContaining(judgedSpan.attributes));
     const storedAttrs = Object.fromEntries(stored.attributes.map(a => [a.key, Object.values(a.value)[0]]));
-    const storedFacts = JSON.parse(String(storedAttrs["pinta.facts"]));
-    expect(storedFacts).toMatchObject(JSON.parse(String(judgedAttrs["pinta.facts"])));
-    expect(storedFacts.items).toHaveLength(1);
-    expect(storedFacts.items[0].evidence).toEqual({ ruleId: "cli_password_short" });
-    const original = phase === "before" ? JSON.stringify({ command: text }) : text;
-    const start = original.indexOf("-pfixturepw");
-    expect(JSON.parse(String(storedAttrs["pinta.credential_matches"]))).toEqual({
-      version: 1, coordinateSpace: "original_attribute_utf16", complete: true,
-      items: [{
-        attribute: phase === "before" ? "opencode.tool_input" : "opencode.tool_response",
-        pattern: "cli_password_short", start, end: start + "-pfixturepw".length,
-      }],
-    });
-    expect(JSON.stringify(stored)).not.toContain("fixturepw");
+    expect(storedAttrs["pinta.facts"]).toBeUndefined();
+    expect(storedAttrs["pinta.credential_matches"]).toBeUndefined();
+    const hints = JSON.parse(String(storedAttrs["pinta.mask_hints"]));
+    expect(hints.bash).toContain(phase === "before" ? "opencode.tool_input" : "opencode.tool_response");
+    expect(JSON.stringify(stored)).toContain("fixturepw");
   });
 
   it.each([MAX_POST_BYTES, MAX_POST_BYTES + 1])("enforces the exact UTF-8 POST budget at %s bytes", async bytes => {

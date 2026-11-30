@@ -91,11 +91,16 @@ describe("Telemetry", () => {
       { command: "mysql -psecretpw" }, null);
     await tel.toolAfter({ tool: "bash", sessionID: "s", callID: "c" },
       { title: "t", output: "mysql -psecretpw" } as any);
-    const input = spanAttrs(t.send.mock.calls[0][0])["opencode.tool_input"] as string;
-    const response = spanAttrs(t.send.mock.calls[1][0])["opencode.tool_response"] as string;
-    for (const text of [input, response]) {
-      expect(text).toContain("[REDACTED:cli_password_short]");
-      expect(text).not.toContain("secretpw");
+    const before = spanAttrs(t.send.mock.calls[0][0]);
+    const after = spanAttrs(t.send.mock.calls[1][0]);
+    // Core no longer masks: the original text goes out, the manager masks it.
+    for (const text of [before["opencode.tool_input"] as string, after["opencode.tool_response"] as string]) {
+      expect(text).toContain("secretpw");
+    }
+    for (const bag of [before, after]) {
+      expect(bag["pinta.facts"]).toBeUndefined();
+      expect(JSON.parse(String(bag["pinta.mask_hints"])).bash).toEqual(
+        expect.arrayContaining([bag === before ? "opencode.tool_input" : "opencode.tool_response"]));
     }
   });
 
