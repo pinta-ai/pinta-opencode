@@ -1,5 +1,7 @@
 # pinta-opencode — OTLP forwarder + guard for opencode
 
+Masking is done by the Pinta manager. If you point the OTLP endpoint somewhere else without the manager, the original text is sent as-is.
+
 Converts **opencode** session/tool events into OTLP/HTTP spans and forwards them to any OpenTelemetry-compatible collector, with an optional external **guard** that can allow/deny tool calls and surface a human-readable reason. Vendor-neutral. No Pinta CLI dependency. Identity is attached at the relay layer.
 
 Unlike the Claude Code / Codex / Copilot adapters (which spawn a process per hook and talk over stdin/stdout), opencode loads plugins **in-process**. pinta-opencode is therefore a **single importable plugin module** — installed via `opencode.json` or a plugins-dir drop-in, no opencode source changes.

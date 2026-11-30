@@ -23,12 +23,15 @@ describe("otlp", () => {
         tool_input: { note: inputKey }, tool_response: outputKey,
       },
     });
-    expect(JSON.parse(String(attrs(payload)["pinta.facts"])).items).toMatchObject([
-      { secrets: { count: 1, origins: ["attributes"] } },
-      { secrets: { count: 1, origins: ["toolOutput"] } },
-    ]);
-    expect(JSON.stringify(payload)).not.toContain(inputKey);
-    expect(JSON.stringify(payload)).not.toContain(outputKey);
+    // Core no longer detects or masks: no facts, the original text is present,
+    // and the manager is told how to mask through `pinta.mask_hints`.
+    expect(attrs(payload)["pinta.facts"]).toBeUndefined();
+    expect(attrs(payload)["pinta.credential_matches"]).toBeUndefined();
+    const hints = JSON.parse(String(attrs(payload)["pinta.mask_hints"]));
+    expect(hints.v).toBe(1);
+    expect(hints.bash).toEqual(expect.arrayContaining(["opencode.tool_input", "opencode.tool_response"]));
+    expect(JSON.stringify(payload)).toContain(inputKey);
+    expect(JSON.stringify(payload)).toContain(outputKey);
   });
 
   it("converts a ULID to a 32-hex traceId", () => {
@@ -64,7 +67,7 @@ describe("otlp", () => {
     expect(a["pinta.guard.duration_ms"]).toBe(3);
   });
 
-  it("redacts secrets in bash-context fields", () => {
+  it("sends args as-is and describes the masking policy in mask_hints", () => {
     const p = buildOtlpPayload({
       name: "opencode.tool.before",
       traceId: ULID,
@@ -72,7 +75,9 @@ describe("otlp", () => {
       serviceVersion: "x",
     });
     const a = attrs(p) as Record<string, string>;
-    expect(a["opencode.args"]).toContain("[REDACTED:cli_password_flag]");
-    expect(a["opencode.args"]).not.toContain("hunter2value");
+    expect(a["opencode.args"]).toContain("hunter2value");
+    const hints = JSON.parse(String(a["pinta.mask_hints"]));
+    expect(hints.v).toBe(1);
+    expect(hints.skip).not.toContain("opencode.args");
   });
 });

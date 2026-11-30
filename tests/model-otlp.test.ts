@@ -191,8 +191,10 @@ describe("built OpenCode plugin → loopback OTLP", () => {
       "opencode.model": "explicit-model", "opencode.provider": "provider",
       "opencode.model_source": "reported:tool.model.modelID", "pinta.guard.decision": "deny",
     });
-    expect(attrs(denied)["opencode.tool_input"]).not.toContain("secretpw");
-    expect(attrs(denied)["opencode.tool_input"]).toContain("[REDACTED:cli_password_short]");
+    // Core no longer masks: the original text goes out, the manager masks it.
+    expect(attrs(denied)["opencode.tool_input"]).toContain("secretpw");
+    expect(attrs(denied)["pinta.facts"]).toBeUndefined();
+    expect(JSON.parse(String(attrs(denied)["pinta.mask_hints"])).bash).toContain("opencode.tool_input");
     expect(span(guarded[0]).spanId).toBe(span(denied).spanId);
     expect(attrs(guarded[0])["opencode.model"]).toBe("explicit-model");
     expect(received).toHaveLength(12);
