@@ -39,6 +39,20 @@ describe("plugin", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("does not report hook process cost: the plugin lives as long as opencode (PTA-1030)", async () => {
+    const fetchMock = okFetch({ decision: "ALLOW", reason: null, userMessage: null, durationMs: 1 });
+    vi.stubGlobal("fetch", fetchMock);
+    const hooks = await PintaOpencode({}, { guard: "http://guard", endpoint: "http://collector/v1/traces" });
+    await hooks["tool.execute.before"]({ tool: "bash", sessionID: "s", callID: "c" }, { args: { command: "echo hi" } });
+    const keys = fetchMock.mock.calls
+      .filter((c: unknown[]) => String(c[0]).includes("collector"))
+      .flatMap((c: unknown[]) => JSON.parse(String((c[1] as { body?: string }).body)).resourceSpans)
+      .flatMap((rs: { scopeSpans: { spans: { attributes: { key: string }[] }[] }[] }) =>
+        rs.scopeSpans.flatMap((ss) => ss.spans.flatMap((span) => span.attributes.map((a) => a.key))));
+    expect(keys).toContain("pinta.guard.decision");
+    expect(keys.some((k: string) => k.startsWith("pinta.hook."))).toBe(false);
+  });
+
   it("lifecycle/after hooks never throw without an endpoint", async () => {
     const hooks = await PintaOpencode({}, {});
     await expect(hooks["chat.message"]({ sessionID: "s" })).resolves.toBeUndefined();

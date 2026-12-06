@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.4-rc.1 - 2026-12-06
+
+### Changed
+
+- Bundle Core `0.14.0-rc.1` (PTA-1030). The plugin calls `disableHookProcessTiming()` at
+  init: it lives as long as opencode, so its process timings are not one hook's cost and
+  its spans carry no `pinta.hook.*`. No change to decisions or to what is collected.
+
 ## 0.12.2 - 2026-11-27
 
 ### Changed
