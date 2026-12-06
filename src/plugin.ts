@@ -1,7 +1,7 @@
 import { resolveConfig, type PintaOptions } from "./config.js";
 import { Transport } from "./core/transport.js";
 import { TraceManager } from "./core/trace.js";
-import { attachGuard, buildOutputDenial, type OtlpPayload } from "@pinta-ai/core";
+import { attachGuard, buildOutputDenial, disableHookProcessTiming, type OtlpPayload } from "@pinta-ai/core";
 import { evaluateGuard, type GuardResult } from "./core/guard.js";
 import { Telemetry, type OpencodeEvent, type ToolBeforeInput, type ToolAfterInput, type ToolAfterOutput } from "./telemetry.js";
 import type { ChatMessageInput, ChatMessageOutput, ChatParamsInput, ChatParamsOutput } from "./model.js";
@@ -50,6 +50,8 @@ function failOpen<A extends unknown[]>(
  * intentional throw is a guard DENY.
  */
 export const PintaOpencode = async (_input: unknown, options?: PintaOptions) => {
+  // In-process for the opencode lifetime: process timings are not one hook's cost (PTA-1030).
+  disableHookProcessTiming();
   const config = resolveConfig(options ?? {});
   const transport = new Transport({ endpoint: config.endpoint, headers: config.headers });
   const trace = new TraceManager();
