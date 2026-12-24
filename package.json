@@ -1,9 +1,12 @@
 {
   "name": "@pinta-ai/pinta-opencode",
-  "version": "0.12.4-rc.3",
+  "version": "0.12.4-rc.4",
   "description": "OTLP forwarder + guard for opencode (in-process plugin)",
   "type": "module",
   "main": "dist/plugin.js",
+  "pinta": {
+    "siteDelivery": "manager-epoch-no-retry-v1"
+  },
   "exports": {
     ".": "./dist/plugin.js",
     "./lifecycle": "./dist/index.mjs"

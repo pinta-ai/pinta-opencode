@@ -31,13 +31,13 @@ export interface GuardOptions {
 // the backend package check at 40ms. Core >=0.9.0 declares whatever value
 // ends up here to the manager as `x-pinta-guard-budget-ms`, so the manager
 // follows this number (and any override) instead of a copy it keeps itself.
-const DEFAULT_TIMEOUT_MS = 100;
+export const DEFAULT_TIMEOUT_MS = 100;
 
 // Self-identify to the manager's guard route so it can attribute calls to this
 // adaptor (the route parses `pinta-*/<version>` out of the User-Agent). Derived
 // from ADAPTER_VERSION rather than written out: a copy here shipped 0.7.0 on
 // the 0.8.0 release, under a comment telling the reader to keep it in sync.
-const GUARD_UA = `pinta-opencode/${ADAPTER_VERSION}`;
+export const GUARD_UA = `pinta-opencode/${ADAPTER_VERSION}`;
 
 /**
  * Query the external guard policy server. Fail-open on every error path
