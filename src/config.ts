@@ -2,9 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseHeadersEnv } from "@pinta-ai/core";
 import { loadEnvFile } from "./env-file.js";
+import { DEFAULT_TIMEOUT_MS } from "./core/guard.js";
+import { hasSiteEnvironment, siteRequested } from "./core/site.js";
 
 /** Options object passed via `opencode.json` → `plugin:[["@pinta-ai/pinta-opencode", {…}]]`. */
 export interface PintaOptions {
+  /** Manager-only, `<onprem|airgap>:<installation binding>`. No hosted options. */
+  pintaSite?: string;
   /** Full OTLP/HTTP traces URL. */
   endpoint?: string;
   /** `key=val,key=val` request headers, or a parsed record. */
@@ -24,6 +28,7 @@ export interface PintaOptions {
 }
 
 export interface ResolvedConfig {
+  site?: true;
   endpoint?: string;
   headers: Record<string, string>;
   guardEndpoint?: string;
@@ -114,7 +119,14 @@ function resolveServiceVersion(): string | undefined {
 }
 
 export function resolveConfig(options: PintaOptions = {}): ResolvedConfig {
-  loadEnvFile(); // lowest priority — fills only unset process.env keys
+  const site = siteRequested(options);
+  if (!site) loadEnvFile(); // hosted only — fills only unset process.env keys
+  if (site || hasSiteEnvironment()) {
+    return {
+      site: true, headers: {}, guardTimeoutMs: DEFAULT_TIMEOUT_MS, guardDisabled: false,
+      outputMask: false, serviceVersion: resolveServiceVersion(),
+    };
+  }
 
   const relayToken = firstSet(options.token, process.env.PINTA_OPENCODE_TOKEN);
 
@@ -127,7 +139,7 @@ export function resolveConfig(options: PintaOptions = {}): ResolvedConfig {
   }
 
   const guardTimeoutMs =
-    options.guardTimeoutMs ?? (Number(process.env.PINTA_OPENCODE_GUARD_TIMEOUT_MS) || 100);
+    options.guardTimeoutMs ?? (Number(process.env.PINTA_OPENCODE_GUARD_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS);
 
   return {
     endpoint: resolveEndpoint(options),

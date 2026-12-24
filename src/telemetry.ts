@@ -1,4 +1,4 @@
-import { Transport } from "./core/transport.js";
+import type { Transport } from "./core/transport.js";
 import { TraceManager } from "./core/trace.js";
 import { attachGuard, type OtlpPayload } from "@pinta-ai/core";
 import { buildOtlpPayload } from "./core/otlp.js";
@@ -40,7 +40,7 @@ export class Telemetry {
   private models = new ModelTracker();
 
   constructor(
-    private transport: Transport,
+    private transport: Pick<Transport, "send"> & Partial<Pick<Transport, "flush">>,
     private trace: TraceManager,
     private config: ResolvedConfig,
   ) {}
@@ -73,7 +73,7 @@ export class Telemetry {
     const sessionId = eventSessionID(ev.type, props);
     const model = this.models.event(ev.type, props);
     // A slow idle-event POST must not hold queued denials until after CLI exit.
-    if (ev.type === "session.idle") await this.transport.flush();
+    if (ev.type === "session.idle") await this.transport.flush?.();
     await this.emit(`opencode.event.${ev.type ?? "unknown"}`, sessionId, modelFields({
       hook: "event",
       event_type: ev.type,

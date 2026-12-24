@@ -45,7 +45,15 @@ opencode installs the npm package on demand and checks `engines.opencode` for co
 
 > Managed installs (Pinta Manager) inject the same `plugin` line via the sidecar enroll module — no manual step.
 
-## Configuration
+## Manager-managed on-premises and air-gapped installations
+
+Only a compatible Manager should register this plugin for a site. It supplies a versioned local file URL and **only** `pintaSite: "onprem:<binding>"` or `"airgap:<binding>"`. The package declares `pinta.siteDelivery: "manager-epoch-no-retry-v1"`. The plugin checks the mode and binding against Manager's private settings and installation marker. A marker alone never enables site delivery.
+
+Sign in to Manager **before** starting OpenCode. The plugin checks the fresh local heartbeat before each Guard and trace request. Only the original login, token and port on `127.0.0.1` are accepted. Restart OpenCode after a Manager restart, login change or registration update. Missing or inconsistent settings do not fall back to a hosted exporter.
+
+Site requests do not follow redirects, use hosted overrides, or buffer originals for a later turn. A rejected or unconfirmed handoff produces a local warning, not a retry. Guard infrastructure failures still fail open; a DENY still blocks the tool or withholds its output. Manager's `stored` flag indicates handoff, not final storage. This contract covers the plugin, not the host's own package, model or network access.
+
+## Hosted configuration
 
 Resolution order: **plugin options (2nd arg) → `process.env` → `~/.config/opencode/pinta-opencode.env`** (unset-only). Both options and env are visible at runtime (verified).
 

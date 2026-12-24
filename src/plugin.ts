@@ -1,5 +1,6 @@
 import { resolveConfig, type PintaOptions } from "./config.js";
 import { Transport } from "./core/transport.js";
+import { SiteTransport, warnSite } from "./core/site-transport.js";
 import { TraceManager } from "./core/trace.js";
 import { attachGuard, buildOutputDenial, disableHookProcessTiming, type OtlpPayload } from "@pinta-ai/core";
 import { evaluateGuard, type GuardResult } from "./core/guard.js";
@@ -25,6 +26,7 @@ function returnedText(output: ToolAfterOutput | undefined): string {
  * rethrown) — the fail-open invariant. Returns a hook with the same signature.
  */
 function failOpen<A extends unknown[]>(
+  site: boolean,
   scope: string,
   fn: (...args: A) => Promise<void>,
 ): (...args: A) => Promise<void> {
@@ -32,7 +34,8 @@ function failOpen<A extends unknown[]>(
     try {
       await fn(...args);
     } catch (err) {
-      warn(scope, err);
+      if (site) warnSite("Hook failed");
+      else warn(scope, err);
     }
   };
 }
@@ -53,7 +56,9 @@ export const PintaOpencode = async (_input: unknown, options?: PintaOptions) => 
   // In-process for the opencode lifetime: process timings are not one hook's cost (PTA-1030).
   disableHookProcessTiming();
   const config = resolveConfig(options ?? {});
-  const transport = new Transport({ endpoint: config.endpoint, headers: config.headers });
+  const transport = config.site
+    ? new SiteTransport(options ?? {})
+    : new Transport({ endpoint: config.endpoint, headers: config.headers });
   const trace = new TraceManager();
   const telemetry = new Telemetry(transport, trace, config);
 
@@ -64,38 +69,44 @@ export const PintaOpencode = async (_input: unknown, options?: PintaOptions) => 
     let guard: GuardResult | null = null;
     try {
       const payload = build();
-      guard = await evaluateGuard(
-        payload,
-        config.guardEndpoint,
-        { timeoutMs: config.guardTimeoutMs, token: config.relayToken, disabled: config.guardDisabled },
-      );
+      guard = transport instanceof SiteTransport
+        ? await transport.evaluate(payload)
+        : await evaluateGuard(
+          payload,
+          config.guardEndpoint,
+          { timeoutMs: config.guardTimeoutMs, token: config.relayToken, disabled: config.guardDisabled },
+        );
+      if (config.site && !guard) return null;
       attachGuard(payload, guard);
       if (hook === "tool.execute.after" && guard) {
         payload.resourceSpans[0].scopeSpans[0].spans[0].attributes.push({
           key: "pinta.guard.target", value: { stringValue: "tool_output" },
         });
       }
-      if (guard?.decision === "DENY") transport.defer(payload);
-      else await telemetry.send(payload);
+      if (guard?.decision !== "DENY") await telemetry.send(payload);
+      else if (transport instanceof Transport) transport.defer(payload);
+      // Site DENY belongs to Manager. Don't queue the original even on uncertain handoff.
+      else if (!guard.stored) warnSite("Manager admission unconfirmed");
     } catch (err) {
-      warn(hook, err);
+      if (config.site) warnSite("Hook failed");
+      else warn(hook, err);
     }
     return guard;
   }
 
   return {
     // turn-START → rotate a new trace for this session.
-    "chat.message": failOpen("chat.message", async (input: ChatMessageInput, output?: ChatMessageOutput) => {
+    "chat.message": failOpen(!!config.site, "chat.message", async (input: ChatMessageInput, output?: ChatMessageOutput) => {
       trace.newTrace(input?.sessionID);
       telemetry.chatMessage(input, output);
     }),
 
-    "chat.params": failOpen("chat.params", async (input: ChatParamsInput, _output?: ChatParamsOutput) => {
+    "chat.params": failOpen(!!config.site, "chat.params", async (input: ChatParamsInput, _output?: ChatParamsOutput) => {
       telemetry.chatParams(input);
     }),
 
     // lifecycle telemetry; flushes the retry buffer on session.idle (turn-END).
-    event: failOpen("event", async (input: { event?: OpencodeEvent }) => {
+    event: failOpen(!!config.site, "event", async (input: { event?: OpencodeEvent }) => {
       if (input?.event) await telemetry.lifecycle(input.event);
     }),
 
